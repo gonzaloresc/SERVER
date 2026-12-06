@@ -1,5 +1,84 @@
 <?php
+session_start();
 require "conexion.php";
+
+// Apartado 5
+
+if (isset($_POST['tema'])) {
+
+    $tema = $_POST['tema'];
+
+    if ($tema === 'borrar') {
+        setcookie('tema', '', time() -3600);
+        unset($_COOKIE['tema']); // Investigacion
+    } elseif ($tema === 'oscuro'){
+        setcookie('tema',$tema, time() + (30*24*60*60));
+        $_COOKIE['tema'] = $tema;
+    } else {
+        setcookie('tema','claro', time() + (30*24*60*60));
+        $_COOKIE['tema'] = 'claro';
+    }
+}
+
+// Variable para el tema de la pag si no existe se pone claro
+$varTemaPag = $_COOKIE['tema'] ?? 'claro';
+
+
+// Apartado 4
+
+if (isset($_POST['iniciar_sesion'])) {
+    $representante = $_POST['representante'];
+    $isla = $_POST['isla'];
+
+    if ($representante !== '' && $isla !== '') {
+        $_SESSION['representante'] = $representante;
+        $_SESSION['isla'] = $isla;
+    }
+}
+
+if (isset($_POST['cerrar_sesion'])) {
+    session_unset(); // Para que se cierre sin recargar
+    session_destroy();
+}
+
+// Apartado 6
+
+$respuesta = '';
+
+if (isset($_POST['invitar']) && isset($_SESSION['representante']) && isset($_SESSION['isla'])) {
+    $vecinoId = $_POST['vecino_id'];
+    $apodo = $_POST['apodo'];
+    $parcela = $_POST['parcela'];
+
+    if ($vecinoId === '' || $apodo === '' || !is_numeric($parcela)) {
+        // Hay que poner is_numeric por que con is_integer no lo lee bien por que es un string
+        $respuesta = "Rellena todos los campos";
+    } elseif (strlen($apodo) > 60) {
+        $respuesta = "No mas de 60 caracteres";
+    } elseif ($parcela < 1 || $parcela > 10) {
+        $respuesta = "La parcela tiene que estar entre 1 y 10";
+    } else {
+        // Ver que el vecino no esté
+        $consultarVecino = $db->prepare("SELECT id FROM habitante WHERE vecino_id = ?");
+        $consultarVecino->execute([$vecinoId]);
+
+        // Ver que la parcela no esté
+        $consultarParcela = $db->prepare("SELECT id FROM habitante WHERE parcela = ?");
+        $consultarParcela->execute([$parcela]);
+
+        if ($consultarVecino->fetch()) {
+            $respuesta = "El vecino ya está";
+        } elseif ($consultarParcela->fetch()) {
+            $respuesta = "La parcela ya está ocupada";
+        } else {
+            $consultaInvitar = $db->prepare("INSERT INTO habitante (vecino_id, apodo, parcela) VALUES (?, ?, ?)");
+            $consultaInvitar->execute([$vecinoId, $apodo, $parcela]);
+            $respuesta = "Vecino añadido correctamente";
+        }
+    }
+}
+
+
 
 // Apartado 3
 
@@ -74,9 +153,54 @@ foreach ($vecinos as $value) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Document</title>
+    <style>
+        body.claro {
+            background-color: white;
+            color: black;
+        }
+        body.oscuro {
+            background-color: black;
+            color: white;
+        }
+
+    </style>
 </head>
-<body>
+<body class="<?php echo $varTemaPag; ?>">
+
+    <!-- Inicio del body (un comentario sin más, es para orientarme) -->
+
+    <?php
+
+        if (isset($_SESSION['representante']) && isset($_SESSION['isla'])){
+            echo "<p>Representante: <strong>".$_SESSION['representante']."</strong> Isla: <strong>".$_SESSION['isla']."</strong></p>";
+            echo "<form method='post'>";
+            echo "<button type='submit' name='cerrar_sesion'>Cerrar sesion</button>";
+            echo "</form>";
+        } else {
+            echo "<form method='post'>";
+            echo "<label for='representante'>Representante: </label>";
+            echo "<input type='text' name='representante' id='representante'>";
+
+            echo "<label for='isla'>Isla: </label>";
+            echo "<input type='text' name='isla' id='isla'>";
+
+            echo "<button type='submit' name='iniciar_sesion'>Entrar</button>";
+            echo "</form>";
+        }
+    ?>
+
+    <br><br>
+
+    <!-- Colores de tema -->
+     <p>Tema:</p>
+    <form method="post">
+        <button type="submit" name="tema" value="claro">Claro</button>
+        <button type="submit" name="tema" value="oscuro">Oscuro</button>
+        <button type="submit" name="tema" value="borrar">Borrar</button>
+    </form>
     
+    <br><br>
+
     <form method="get">
 
         <label for="nombre">Búsqueda por nombre</label>
@@ -109,6 +233,13 @@ foreach ($vecinos as $value) {
 
     <?php
 
+        if ($vecinoFicha){
+            echo "<h2>Ficha de ".$vecinoFicha['nombre']."</h2>";
+            echo "<p><strong>Especie: </strong>". $vecinoFicha['especie'] ."</p>";
+            echo "<p><strong>Personalidad: </strong>". $vecinoFicha['personalidad'] ."</p>";
+            echo "<hr>";
+        }
+
     echo "<p>Resultados encontrados: <strong>". count($listaFiltrada). "</strong></p>";
 
     echo "<table border=1>";
@@ -117,7 +248,7 @@ foreach ($vecinos as $value) {
     foreach ($listaFiltrada as $value) {
 
         echo "<tr>";
-        echo "<td><a href='ficha.php?id=".$value['id'] ."'>". $value['nombre'] ."</a></td>";
+        echo "<td><a href='?id=".$value['id'] ."'>". $value['nombre'] ."</a></td>";
         echo "<td>". $value['especie'] ."</td>";
         echo "<td>". $value['personalidad'] ."</td>";
         echo "</tr>";
@@ -126,7 +257,42 @@ foreach ($vecinos as $value) {
     ?>
     </table>
 
-    <?php ?>
+    <?php
+    
+    // Zona privada
+
+    if(isset($_SESSION['representante']) && isset($_SESSION['isla'])){
+        echo "<h2>Gestión de habitantes de ".$_SESSION['isla']."</h2>";
+        
+        if($respuesta !== '') { echo "<p>".$respuesta."</p>"; }
+        ?>
+        <h2>Invitar nuevo vecino<h2>            
+        <form method="post">
+            <label for="vecino_id">Vecino: </label>
+            <select name="vecino_id" id="vecino_id">
+                <?php
+                foreach ($vecinos as $v){ echo "<option value='".$v['id']."'>".$v['nombre']."</option>"; }
+                ?>
+            </select>
+
+            <label for="apodo">Apodo: </label>
+            <input type="text" name="apodo" id="apodo">
+
+            <label for="parcela">Parcela: </label>
+            <input type="text" name="parcela" id="parcela">
+
+            <button type="submit" name="invitar">Invitar</button>
+        </form>
+        <hr>
+
+        <?php
+
+    } else {
+        echo "<p>Tienes que iniciar sesión para gestionar habitantes</p>";
+        echo "<hr>"; // frontend
+    }
+
+    ?>
 
 
 </body>
