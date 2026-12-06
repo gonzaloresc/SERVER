@@ -1,9 +1,32 @@
 <?php
 require "conexion.php";
 
+// Apartado 3
+
+$vecinoFicha = null;
+
+if (isset($_GET['id'])) {
+    $consultaFicha = $db->prepare("SELECT id, nombre, especie, personalidad FROM vecino WHERE id = ?");
+    $consultaFicha->execute([$_GET['id']]);
+    $vecinoFicha = $consultaFicha->fetch(PDO::FETCH_ASSOC);
+    // Se usa fetch en vez de fetchAll por que solo se coge uno
+}
+
+
+// Apartado 2
+
+$formNombre = trim($_GET['nombre'] ?? '');
+
+$formEspecie = $_GET['especie'] ?? 'Todos';
+
+$formPersonalidad = $_GET['personalidad'] ?? 'Todos';
+
+
 /** @var PDO $db */
-$consulta=$db->prepare("SELECT nombre,especie,personalidad FROM vecino ORDER BY nombre DESC");
-$consulta->execute();/*
+$consulta=$db->prepare("SELECT id,nombre,especie,personalidad FROM vecino ORDER BY nombre ASC");
+$consulta->execute();
+$vecinos = $consulta->fetchAll(PDO::FETCH_ASSOC);
+/*
 while($fila=$consulta->fetch(PDO::FETCH_ASSOC)){
     echo $fila['nombre'] . "->". $fila['tipo']. PHP_EOL;
 }*/
@@ -16,6 +39,33 @@ $especies= $consultaEspecie->fetchAll(PDO::FETCH_ASSOC);
 $consultaPersonalidad = $db->query("SELECT DISTINCT personalidad FROM vecino");
 $personalidades= $consultaPersonalidad->fetchAll(PDO::FETCH_ASSOC);
 
+// filtros
+
+$listaFiltrada = [];
+
+foreach ($vecinos as $value) {
+
+    $cumple = true; // variable bandera
+
+    if ($formNombre !== '' && !str_contains(strtolower($value['nombre']), strtolower($formNombre))) {
+        $cumple = false;
+    }
+
+    if ($formEspecie !== 'Todos' && $value['especie'] !== $formEspecie) {
+        $cumple = false;
+    }
+
+    if ($formPersonalidad !== 'Todos' && $value['personalidad'] !== $formPersonalidad) {
+        $cumple = false;
+    }
+
+    if ($cumple) {
+        $listaFiltrada[] = $value;
+    }
+}
+
+
+
 ?>
 
 <!DOCTYPE html>
@@ -27,7 +77,7 @@ $personalidades= $consultaPersonalidad->fetchAll(PDO::FETCH_ASSOC);
 </head>
 <body>
     
-    <form method="post">
+    <form method="get">
 
         <label for="nombre">Búsqueda por nombre</label>
         <input type="text" name="nombre" id="nombre"><br><br>
@@ -52,19 +102,31 @@ $personalidades= $consultaPersonalidad->fetchAll(PDO::FETCH_ASSOC);
             ?>
         </select><br><br>
 
-        <button type="submit" name="bucar">Buscar</button>
+        <button type="submit" name="buscar">Buscar</button>
     
     </form>
     <br><br>
 
-    <table border=1>
-    <tr><th>Nombre</th><th>Especie</th><th>Personalidad</th><tr>
     <?php
-    foreach ($consulta as $value) {
-        echo "<tr><td>".$value['nombre'] ."</td><td>". $value['especie']."</td><td>". $value['personalidad']."</td><tr>";
+
+    echo "<p>Resultados encontrados: <strong>". count($listaFiltrada). "</strong></p>";
+
+    echo "<table border=1>";
+    echo "<tr><th>Nombre</th><th>Especie</th><th>Personalidad</th></tr>";
+
+    foreach ($listaFiltrada as $value) {
+
+        echo "<tr>";
+        echo "<td><a href='ficha.php?id=".$value['id'] ."'>". $value['nombre'] ."</a></td>";
+        echo "<td>". $value['especie'] ."</td>";
+        echo "<td>". $value['personalidad'] ."</td>";
+        echo "</tr>";
+        
     }
     ?>
     </table>
+
+    <?php ?>
 
 
 </body>
