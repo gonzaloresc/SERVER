@@ -41,9 +41,69 @@ if (isset($_POST['cerrar_sesion'])) {
     session_destroy();
 }
 
-// Apartado 6
+// Apartado 8
 
 $respuesta = '';
+
+if (isset($_POST['actualizar']) && isset($_SESSION['representante']) && isset($_SESSION['isla'])) {
+
+    $idHabitante = $_POST['id'];
+    $nuevoApodo = $_POST['nuevo_apodo'];
+    $nuevaParcela = $_POST['nueva_parcela'];
+
+    // Si no tiene apodo o si no es un numero la parcela
+    if($nuevoApodo === '' || !is_numeric($nuevaParcela)) {
+        $respuesta = "Rellena el apodo y la parcela";
+    } elseif (strlen($nuevoApodo) > 60) {
+        $respuesta = "No puede tener mas de 60 caracteres";
+    } elseif ($nuevaParcela < 1 || $nuevaParcela > 10) {
+        $respuesta = "La parcela debe estar entre 1 y 10";
+    } else {
+        // Si la parcela la tiene otro habitante no se hace nada
+
+        // El != se pone para que no se afecte a si mismo
+        $consultarParcela = $db->prepare("SELECT id FROM habitante WHERE parcela = ? AND id != ?");
+        $consultarParcela->execute([$nuevaParcela, $idHabitante]);
+
+        if ($consultarParcela->fetch()) {
+            $respuesta = "La parcela ya está ocupada";
+        } else {
+            $consultaUpdate = $db->prepare("UPDATE habitante SET apodo = ?, parcela = ? WHERE id = ?");
+            $consultaUpdate->execute([$nuevoApodo, $nuevaParcela, $idHabitante]);
+            $respuesta = "Habitante actualizado correctamente";
+        }
+    }
+}
+
+// Apartado 9
+
+if (isset($_POST['eliminar']) && isset($_SESSION['representante']) && isset($_SESSION['isla'])) {
+    $idEliminar = $_POST['id'];
+    $consultaEliminar = $db->prepare("DELETE FROM habitante WHERE id = ?");
+    $consultaEliminar->execute([$idEliminar]);
+    $respuesta = "Habitante expulsado";
+}
+
+
+// Apartado 7
+
+$habitantes = [];
+// Aquí guardo los habitantes
+
+if (isset($_SESSION['representante']) && isset($_SESSION['isla'])) {
+    $consultaHabitantes = $db->query("SELECT h.id, h.apodo, h.parcela, v.nombre, v.especie, v.personalidad FROM habitante AS h
+    JOIN vecino AS v ON h.vecino_id = v.id ORDER BY h.parcela ASC");
+    
+    $habitantes = $consultaHabitantes->fetchAll(PDO::FETCH_ASSOC);
+
+}
+
+$parcOcupadas = count($habitantes);
+$parcLibres = 10 - $parcOcupadas;
+
+
+
+// Apartado 6
 
 if (isset($_POST['invitar']) && isset($_SESSION['representante']) && isset($_SESSION['isla'])) {
     $vecinoId = $_POST['vecino_id'];
@@ -172,7 +232,7 @@ foreach ($vecinos as $value) {
     <?php
 
         if (isset($_SESSION['representante']) && isset($_SESSION['isla'])){
-            echo "<p>Representante: <strong>".$_SESSION['representante']."</strong> Isla: <strong>".$_SESSION['isla']."</strong></p>";
+            echo "<p>Representante: ".$_SESSION['representante']." Isla: ".$_SESSION['isla']."</p>";
             echo "<form method='post'>";
             echo "<button type='submit' name='cerrar_sesion'>Cerrar sesion</button>";
             echo "</form>";
@@ -235,12 +295,12 @@ foreach ($vecinos as $value) {
 
         if ($vecinoFicha){
             echo "<h2>Ficha de ".$vecinoFicha['nombre']."</h2>";
-            echo "<p><strong>Especie: </strong>". $vecinoFicha['especie'] ."</p>";
-            echo "<p><strong>Personalidad: </strong>". $vecinoFicha['personalidad'] ."</p>";
+            echo "<p>Especie: ". $vecinoFicha['especie'] ."</p>";
+            echo "<p>Personalidad: ". $vecinoFicha['personalidad'] ."</p>";
             echo "<hr>";
         }
 
-    echo "<p>Resultados encontrados: <strong>". count($listaFiltrada). "</strong></p>";
+    echo "<p>Resultados encontrados: ". count($listaFiltrada). "</p>";
 
     echo "<table border=1>";
     echo "<tr><th>Nombre</th><th>Especie</th><th>Personalidad</th></tr>";
@@ -294,6 +354,47 @@ foreach ($vecinos as $value) {
 
     ?>
 
+    <!-- Para el 7 -->
+
+    <?php
+
+    echo "<h2>Habitantes actuales:</h2>";
+    echo "<p>Parcelas ocupadas: $parcOcupadas </p>";
+    echo "<p>Parcelas libres: $parcLibres</p>";
+
+    if ($parcOcupadas === 0) {
+        echo "No tienes ningun habitante todavia";
+    } else {
+        echo "<table border='1'>";
+        echo "<tr>";
+        echo "<th>Parcela</th> <th>Nombre</th> <th>Apodo</th> <th>Especie</th> <th>Personalidad</th>";
+        echo "</tr>";
+
+        foreach ($habitantes as $h) {
+            echo "<tr>";
+            echo "<td>".$h['parcela']."</td>";
+            echo "<td>".$h['nombre']."</td>";
+            echo "<td>".$h['apodo']."</td>";
+            echo "<td>".$h['especie']."</td>";
+            echo "<td>".$h['personalidad']."</td>";
+
+            // Para apartado 8 y 9
+
+            echo "<td>";
+                echo "<form method='post'>";
+                echo "<input type='hidden' name='id' value='".$h['id']."'>"; // Un campo oculto para reenviarnos la id
+                echo "<input type='text' name='nuevo_apodo' value='".$h['apodo']."'>";
+                echo "<input type='text' name='nueva_parcela' value='".$h['parcela']."'>";
+                echo "<button type='submit' name='actualizar'>Guardar</button>";
+                echo "<button type='submit' name='eliminar'>Expulxar</button>";
+                echo "</form>";
+            echo "</td>";
+
+            echo "</tr>";
+        }
+        echo "</table>";
+    }
+    ?>
 
 </body>
 </html>
